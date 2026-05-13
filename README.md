@@ -1,139 +1,213 @@
-# Microservice - .NET Core + MySQL
+# Microservices - .NET 8 + MySQL + Redis + RabbitMQ
 
-Projeto de estudo de **arquitetura de microserviços** utilizando **.NET 8** (C#) e **MySQL**.
+Projeto de estudo de **arquitetura de microserviços** utilizando **.NET 8** (C#), **MySQL**, **Redis**, **RabbitMQ** e **Ocelot API Gateway**.
 
 ## Arquitetura
 
-O projeto segue os princípios de **Clean Architecture**, dividido em 4 camadas:
+```
+                    ┌──────────────┐
+   Clientes ──────► │ API Gateway  │ (Ocelot - porta 5000)
+                    │   (Ocelot)   │
+                    └──────┬───────┘
+                           │
+          ┌────────────────┼────────────────┐
+          │                │                │                │
+    ┌─────▼─────┐   ┌─────▼─────┐   ┌─────▼─────┐   ┌─────▼──────┐
+    │   Auth    │   │  Carrinho │   │   Pedido  │   │ Fornecedor │
+    │  (5001)   │   │  (5002)   │   │  (5003)   │   │  (5004)    │
+    └─────┬─────┘   └─────┬─────┘   └─────┬─────┘   └─────┬──────┘
+          │               │               │                │
+     ┌────▼────┐     ┌────▼────┐     ┌────▼────┐     ┌────▼────┐
+     │  MySQL  │     │  Redis  │     │  MySQL  │     │  MySQL  │
+     │ auth_db │     │  Cache  │     │order_db │     │supplier │
+     └─────────┘     └─────────┘     └────┬────┘     └────┬────┘
+                                          │               │
+                                     ┌────▼───────────────▼────┐
+                                     │       RabbitMQ          │
+                                     │   (Publish/Subscribe)   │
+                                     └─────────────────────────┘
+```
+
+## Estrutura do Projeto
 
 ```
-├── Microservice.API              # Camada de apresentação (Controllers, Swagger)
-├── Microservice.Application      # Camada de aplicação (Services, DTOs, Interfaces)
-├── Microservice.Domain           # Camada de domínio (Entidades, Interfaces de repositório)
-├── Microservice.Infrastructure   # Camada de infraestrutura (EF Core, MySQL, Repositórios)
-├── docker-compose.yml            # Orquestração dos containers
-└── Microservice.sln              # Solution file
+├── src/
+│   ├── ApiGateway/                          # API Gateway (Ocelot)
+│   ├── BuildingBlocks/
+│   │   ├── EventBus/                        # Abstrações do Event Bus
+│   │   └── EventBus.RabbitMQ/               # Implementação com RabbitMQ
+│   └── Services/
+│       ├── Auth/                            # Microserviço de Autenticação
+│       │   ├── Auth.API/
+│       │   ├── Auth.Application/
+│       │   ├── Auth.Domain/
+│       │   └── Auth.Infrastructure/
+│       ├── Cart/                            # Microserviço de Carrinho
+│       │   └── Cart.API/
+│       ├── Order/                           # Microserviço de Pedidos
+│       │   ├── Order.API/
+│       │   ├── Order.Application/
+│       │   ├── Order.Domain/
+│       │   └── Order.Infrastructure/
+│       └── Supplier/                        # Microserviço de Fornecedores
+│           ├── Supplier.API/
+│           ├── Supplier.Application/
+│           ├── Supplier.Domain/
+│           └── Supplier.Infrastructure/
+├── scripts/
+│   └── init.sql                             # Script de inicialização do MySQL
+├── docker-compose.yml                       # Orquestração de todos os containers
+└── Microservices.sln                        # Solution file
 ```
-
-### Fluxo de dependências
-
-```
-API → Application → Domain
-API → Infrastructure → Application → Domain
-```
-
-> A camada **Domain** não depende de nenhuma outra — é o núcleo do sistema.
 
 ## Tecnologias
 
-- **.NET 8** (ASP.NET Core Web API)
-- **Entity Framework Core 8** (ORM)
-- **Pomelo.EntityFrameworkCore.MySql** (Provider MySQL)
-- **MySQL 8.0** (Banco de dados)
-- **Docker & Docker Compose** (Containerização)
-- **Swagger / OpenAPI** (Documentação da API)
+| Componente | Tecnologia |
+|-----------|-----------|
+| API Gateway | **Ocelot** |
+| Microserviços | **ASP.NET Core 8** |
+| Autenticação | **ASP.NET Identity + JWT** |
+| ORM | **Entity Framework Core 8** |
+| Banco de Dados | **MySQL 8.0** (Pomelo) |
+| Cache | **Redis 7** |
+| Mensageria | **RabbitMQ 3** |
+| Containerização | **Docker + Docker Compose** |
+| Documentação | **Swagger / OpenAPI** |
 
 ## Pré-requisitos
 
 - [Docker](https://docs.docker.com/get-docker/) e [Docker Compose](https://docs.docker.com/compose/install/)
-- (Opcional) [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) para desenvolvimento local
+- (Opcional) [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 
 ## Como Executar
 
-### Com Docker Compose (recomendado)
-
 ```bash
-# Subir todos os containers (API + MySQL)
+# Subir toda a infraestrutura + microserviços
 docker compose up -d --build
 
-# Verificar os logs
-docker compose logs -f api
+# Verificar logs de um serviço específico
+docker compose logs -f auth-api
+docker compose logs -f order-api
 
-# Parar os containers
+# Parar tudo
 docker compose down
 ```
 
-A API estará disponível em: **http://localhost:8080**
+## Portas dos Serviços
 
-Swagger UI: **http://localhost:8080**
+| Serviço | Porta | Swagger |
+|---------|-------|---------|
+| API Gateway | `5000` | - |
+| Auth API | `5001` | http://localhost:5001/swagger |
+| Cart API | `5002` | http://localhost:5002/swagger |
+| Order API | `5003` | http://localhost:5003/swagger |
+| Supplier API | `5004` | http://localhost:5004/swagger |
+| MySQL | `3306` | - |
+| Redis | `6379` | - |
+| RabbitMQ | `5672` | - |
+| RabbitMQ Management | `15672` | http://localhost:15672 (guest/guest) |
 
-### Desenvolvimento local (sem Docker para a API)
+## Endpoints
 
+### Autenticação (Auth)
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| POST | `/api/auth/register` | Registrar novo usuário |
+| POST | `/api/auth/login` | Fazer login e obter JWT |
+
+### Carrinho (Cart)
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/cart/{customerId}` | Obter carrinho do cliente |
+| POST | `/api/cart` | Atualizar carrinho |
+| DELETE | `/api/cart/{customerId}` | Limpar carrinho |
+
+### Pedidos (Order)
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/orders` | Listar todos os pedidos |
+| GET | `/api/orders/{id}` | Buscar pedido por ID |
+| GET | `/api/orders/customer/{customerId}` | Pedidos por cliente |
+| POST | `/api/orders` | Criar novo pedido |
+| PATCH | `/api/orders/{id}/status/{status}` | Atualizar status |
+
+### Fornecedores (Supplier)
+| Método | Rota | Descrição |
+|--------|------|-----------|
+| GET | `/api/suppliers` | Listar fornecedores |
+| GET | `/api/suppliers/{id}` | Buscar por ID |
+| POST | `/api/suppliers` | Criar fornecedor |
+| PUT | `/api/suppliers/{id}` | Atualizar fornecedor |
+| DELETE | `/api/suppliers/{id}` | Remover fornecedor |
+
+## Exemplos de Uso
+
+### 1. Registrar usuário
 ```bash
-# Subir apenas o MySQL
-docker compose up -d mysql
-
-# Restaurar dependências e rodar a API
-dotnet restore
-dotnet run --project Microservice.API
+curl -X POST http://localhost:5000/api/auth/register \
+  -H "Content-Type: application/json" \
+  -d '{"fullName":"João Silva","email":"joao@email.com","password":"Senha123"}'
 ```
 
-## Endpoints da API
-
-### Health Check
-| Método | Rota | Descrição |
-|--------|------|-----------|
-| GET | `/api/health` | Verifica se o serviço está ativo |
-
-### Produtos (CRUD)
-| Método | Rota | Descrição |
-|--------|------|-----------|
-| GET | `/api/products` | Lista todos os produtos |
-| GET | `/api/products/{id}` | Busca um produto pelo ID |
-| POST | `/api/products` | Cria um novo produto |
-| PUT | `/api/products/{id}` | Atualiza um produto existente |
-| DELETE | `/api/products/{id}` | Remove um produto |
-
-### Exemplo de requisição - Criar produto
-
+### 2. Fazer login
 ```bash
-curl -X POST http://localhost:8080/api/products \
+curl -X POST http://localhost:5000/api/auth/login \
   -H "Content-Type: application/json" \
+  -d '{"email":"joao@email.com","password":"Senha123"}'
+```
+
+### 3. Criar pedido (via Gateway com JWT)
+```bash
+TOKEN="<token_do_login>"
+curl -X POST http://localhost:5000/api/orders \
+  -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{
-    "name": "Notebook",
-    "description": "Notebook Dell Inspiron 15",
-    "price": 3499.90,
-    "stock": 50
+    "customerId": "joao@email.com",
+    "items": [{
+      "productId": "550e8400-e29b-41d4-a716-446655440000",
+      "productName": "Notebook",
+      "unitPrice": 3499.90,
+      "quantity": 1
+    }]
   }'
 ```
 
-## Estrutura do Banco de Dados
+## Padrões de Microserviços Aplicados
 
-### Tabela: Products
+- **API Gateway Pattern** — Ocelot como ponto de entrada único
+- **Database per Service** — cada microserviço com seu próprio banco
+- **Event-Driven Architecture** — comunicação assíncrona via RabbitMQ
+- **Publish/Subscribe** — EventBus para integração entre serviços
+- **Clean Architecture** — separação em camadas (Domain, Application, Infrastructure, API)
+- **Repository Pattern** — abstração do acesso a dados
+- **Dependency Injection** — container de DI do ASP.NET Core
+- **JWT Authentication** — token compartilhado entre microserviços
+- **Health Check** — monitoramento individual dos serviços
+- **Containerização** — cada serviço em seu próprio container Docker
 
-| Coluna | Tipo | Descrição |
-|--------|------|-----------|
-| Id | GUID | Chave primária |
-| Name | VARCHAR(200) | Nome do produto |
-| Description | VARCHAR(1000) | Descrição do produto |
-| Price | DECIMAL(18,2) | Preço |
-| Stock | INT | Quantidade em estoque |
-| IsActive | BOOLEAN | Produto ativo/inativo |
-| CreatedAt | DATETIME | Data de criação |
-| UpdatedAt | DATETIME | Data de atualização |
+## Fluxo de Eventos (RabbitMQ)
 
-## Conceitos de Microserviços Aplicados
+```
+Order API ──► [OrderCreatedEvent] ──► RabbitMQ ──► Supplier API
+                                                    (recebe e processa)
+```
 
-- **Single Responsibility**: cada serviço tem uma responsabilidade única
-- **Database per Service**: banco de dados isolado por microserviço
-- **API Gateway Pattern**: cada serviço expõe sua própria API REST
-- **Health Check**: endpoint para monitoramento da saúde do serviço
-- **Containerização**: empacotamento com Docker para deploy independente
-- **Clean Architecture**: separação clara de responsabilidades entre camadas
-- **Dependency Injection**: inversão de dependência via container de DI do ASP.NET Core
-- **Repository Pattern**: abstração do acesso a dados
+Quando um pedido é criado, o microserviço de Pedidos publica um `OrderCreatedEvent`.
+O microserviço de Fornecedores está inscrito nesse evento e o processa automaticamente.
 
 ## Próximos Passos (sugestões de estudo)
 
-- [ ] Adicionar autenticação (JWT)
-- [ ] Implementar um API Gateway (Ocelot)
-- [ ] Adicionar mensageria (RabbitMQ / Kafka)
-- [ ] Implementar Circuit Breaker (Polly)
+- [ ] Implementar frontends Angular (Loja e Admin)
+- [ ] Adicionar Circuit Breaker com Polly
+- [ ] Implementar CQRS (Command Query Responsibility Segregation)
 - [ ] Adicionar testes unitários e de integração
-- [ ] Configurar CI/CD (GitHub Actions)
+- [ ] Configurar CI/CD com GitHub Actions
 - [ ] Implementar logging centralizado (Serilog + Seq/ELK)
-- [ ] Adicionar cache distribuído (Redis)
 - [ ] Service Discovery (Consul)
+- [ ] Implementar Saga Pattern para transações distribuídas
+- [ ] Adicionar rate limiting no API Gateway
+- [ ] Monitoramento com Prometheus + Grafana
 
 ## Licença
 
